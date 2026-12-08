@@ -294,10 +294,12 @@ static int send_all(int socket_fd, const char *buffer, size_t length) {
 
     while (sent < length) {
         ssize_t result = send(socket_fd, buffer + sent, length - sent,
-        #if def MSG_NOSIGNAL
-        #else 0
-        #endif
-        );
+#ifdef MSG_NOSIGNAL
+    MSG_NOSIGNAL
+#else
+    0
+#endif
+);
 
         if (result < 0) {
             if (errno == EINTR) continue;
