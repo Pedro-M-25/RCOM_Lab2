@@ -27,14 +27,13 @@ struct ftp_url {
     char **directories;
     size_t directory_count;
     char *filename;
-    char transfer_type; // 'I' (binário) ou 'A' (ASCII); por omissão, 'I'
+    char transfer_type; // I binario ou A ASCII - por omissão 'I'
 };
 
 static void free_ftp_url(struct ftp_url *url) {
     size_t i;
 
-    if (url == NULL)
-        return;
+    if (url == NULL) return;
 
     free(url->host);
     free(url->username);
@@ -57,7 +56,6 @@ static int hex_value(char c) {
     return c - 'A' + 10;
 }
 
-// Decodifica %HH sem converter '+' em espaço
 static char *decode_url_component(const char *source, size_t length) {
     char *decoded;
     size_t i;
@@ -81,7 +79,7 @@ static char *decode_url_component(const char *source, size_t length) {
 
         }
 
-        // NUL e caracteres de controlo não podem integrar comandos FTP
+        // check- nao podem integrar comandos FTP
         if (value == '\0' || value == '\r' || value == '\n' || value < 0x20) {
             free(decoded);
             return NULL;
@@ -106,14 +104,7 @@ static int append_directory(struct ftp_url *url, char *directory) {
     return 0;
 }
 
-/*
- * Interpreta a sintaxe usada no guião:
- *   ftp://[user:password@]host/<url-path>
- * Os componentes de diretório tornam-se comandos CWD. O componente final é
- * o nome do ficheiro. Também reconhece o sufixo RFC 1738 ;type=a/i.
- * O tipo d (listagem de diretório) fica fora do caso de uso: um único ficheiro.
- * Sem sufixo, usa TYPE I, conforme o exemplo binário do guião do laboratório.
- */
+
 static int parse_ftp_url(const char *text, struct ftp_url *url, char *error, size_t error_size){
     const char *authority;
     const char *path_separator;
@@ -172,13 +163,13 @@ static int parse_ftp_url(const char *text, struct ftp_url *url, char *error, siz
             free_ftp_url(url);
             return -1;
         }
-    } else {
+    }
+    else {
         url->username = strdup("anonymous");
         url->password = strdup("anonymous@");
         host_part = authority_copy;
     }
 
-    // O guião fornece host sem porto explícito; o cliente usa TCP/21
     if (host_part[0] == '\0' || strchr(host_part, ':') != NULL ||
         strchr(host_part, ' ') != NULL) {
         snprintf(error, error_size, "nome do servidor inválido (este cliente usa o porto FTP 21)");
@@ -214,7 +205,7 @@ static int parse_ftp_url(const char *text, struct ftp_url *url, char *error, siz
             if (type_marker != NULL) {
                 char type_code;
 
-                // O marcador ;type= tem de terminar o último componente
+                // marcador tem de terminar o último componente
                 if (type_marker[6] == '\0' || type_marker[7] != '\0') {
                     snprintf(error, error_size, "sufixo FTP inválido: use ;type=a ou ;type=i");
                     free_ftp_url(url);
@@ -295,9 +286,9 @@ static int send_all(int socket_fd, const char *buffer, size_t length) {
     while (sent < length) {
         ssize_t result = send(socket_fd, buffer + sent, length - sent,
 #ifdef MSG_NOSIGNAL
-    MSG_NOSIGNAL
+        MSG_NOSIGNAL
 #else
-    0
+        0
 #endif
 );
 
@@ -332,17 +323,12 @@ static int send_ftp_command(int socket_fd, const char *command, const char *argu
         return -1;
     }
 
-    if (argument != NULL)
-        snprintf(line, needed + 1, "%s %s\r\n", command, argument);
-    else
-        snprintf(line, needed + 1, "%s\r\n", command);
+    if (argument != NULL) snprintf(line, needed + 1, "%s %s\r\n", command, argument);
+    else  snprintf(line, needed + 1, "%s\r\n", command);
 
-    if (argument != NULL && hide_argument)
-        printf("> %s [credencial ocultada]\n", command);
-    else if (argument != NULL)
-        printf("> %s %s\n", command, argument);
-    else
-        printf("> %s\n", command);
+    if (argument != NULL && hide_argument) printf("> %s [credencial ocultada]\n", command);
+    else if (argument != NULL)  printf("> %s %s\n", command, argument);
+    else printf("> %s\n", command);
     fflush(stdout);
 
     result = send_all(socket_fd, line, strlen(line));
@@ -350,7 +336,7 @@ static int send_ftp_command(int socket_fd, const char *command, const char *argu
     return result;
 }
 
-// Lê uma resposta FTP completa, incluindo respostas multilinha (xyz- ... xyz)
+// le resposta FTP completa incluindo respostas multilinha
 static int read_ftp_reply(FILE *control_input, int *reply_code, char *reply_text, size_t reply_text_size) {
     char *line = NULL;
     size_t line_capacity = 0;
@@ -410,7 +396,6 @@ static int read_ftp_reply(FILE *control_input, int *reply_code, char *reply_text
     }
 }
 
-// Interpreta a resposta RFC 3659: 213 <tamanho-em-octetos>
 static int parse_size_reply(const char *reply, uint64_t *file_size) {
     const char *number;
     char *end = NULL;
@@ -453,7 +438,6 @@ static int connect_ipv4(struct in_addr address, unsigned short port) {
     return socket_fd;
 }
 
-// Resolução DNS IPv4 intencionalmente feita com gethostbyname(), como no guião
 static int connect_control_server(const char *hostname, struct in_addr *server_ip) {
     struct hostent *host_entry;
     char address_text[INET_ADDRSTRLEN];
@@ -601,7 +585,6 @@ int main(int argc, char *argv[]) {
         goto cleanup;
     }
     if (reply_code == 120) {
-        // 120: serviço não disponível de imediato; aguardar a resposta 220
         if (read_ftp_reply(control_input, &reply_code, reply, sizeof(reply)) != 0) {
             phase_error(phase, "não foi possível ler a resposta 220 após a resposta 120");
             goto cleanup;
@@ -654,9 +637,6 @@ int main(int argc, char *argv[]) {
         }
     }
 
-    /* SIZE é apresentado no exemplo da página 44 do guião. É informativo:
-       alguns servidores não implementam esta extensão (RFC 3659), pelo que
-       uma resposta diferente de 213 não impede o download por RETR. */
     phase = "consulta informativa do tamanho remoto (SIZE)";
     if (send_ftp_command(control_socket, "SIZE", url.filename, false) != 0 || read_ftp_reply(control_input, &reply_code, reply, sizeof(reply)) != 0) {
         phase_error(phase, "erro ao consultar o tamanho remoto do ficheiro");
@@ -802,3 +782,6 @@ cleanup:
     free_ftp_url(&url);
     return exit_status;
 }
+
+
+
